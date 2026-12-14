@@ -40,7 +40,7 @@ button svg{width:17px;height:17px}
 @media(max-height:580px) and (min-height:511px){nav{top:76%}footer{bottom:1vh}}
 @media(prefers-reduced-motion:reduce){#scenery{transition:none}}
 </style><div id="scenery"></div>
-<canvas aria-label="Signal9 Studio mountain logo formed from floating teal, ivory and orange particles"></canvas>
+<div id="announce" aria-live="polite" style="position:absolute;clip-path:inset(100%)"></div><canvas tabindex="0" role="button" aria-label="Signal9 Studio. Activate to reveal a message."></canvas>
 <header><section><svg viewBox="0 0 32 30"><path d="M2 12v6m7-12v18M16 2v26m7-20v14m7-10v6"/></svg>SIGNAL<b>9</b><small>CONNECT</small></section><aside id="statusText">LIVE</aside></header>
 <nav aria-label="Connect with Signal9 Studio">
 <a href="https://signal9studio.com.au/" target="_blank" rel="noopener noreferrer"><span><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><ellipse cx="12" cy="12" rx="4.5" ry="10"/><path d="M2 12h20"/></svg></span>Website</a>
@@ -108,14 +108,19 @@ function draw(){
  }
  const yaw=rx*.34+sin(t*.56)*.115,pitch=ry*.22,cy=cos(yaw),sy=sin(yaw),cp=cos(pitch),sp=sin(pitch)
  const scan=.32-(t*.17%1),unit=S*.00136
- const explosion=sin(pi*clamp((time-burst)/1.9))**2;const step=w<600?2:1;for(let idx=0;idx<dots.length;idx+=step){const d=dots[idx]
+ 
+ const age=time-burst,still=paused&&manual,phase=still?1:Math.min(clamp(age/1.1),clamp((6.5-age)/1.25))
+ const explosion=phase*phase*(3-2*phase)
+ if(phase>0)lettering(X,Y,S,still?2:age)
+ if(phase===1){c.globalAlpha=1;return}
+ const step=w<600?2:1;for(let idx=0;idx<dots.length;idx+=step){const d=dots[idx]
  const f=clamp((t-.72-d.delay)/1.58)
  if(!f)continue
  const m=(1-f)**3,z=d.z+sin(t+d.p)*.003
  const x=d.x*cy+z*sy,depth=z*cy-d.x*sy,y=d.y*cp-depth*sp,scale=1/(1-(depth*cp+d.y*sp)*.55)
  const drift=explosion*(.08+d.p*.048);const px=X+S*drift*cos(d.p*37)+S*(x*scale*(1-m)+m*.13*cos(d.p+f*5)),py=Y+S*drift*sin(d.p*37)+S*y*scale*(1-m)+(base-Y)*m
  const shine=(d.x>.27&&d.y>.13?Math.max(0,1-Math.abs(d.x-(t%6-4)*.55)*25):0)+Math.max(0,1-Math.abs(scan-d.y)*38)
- c.globalAlpha=clamp((.85+.13*sin(d.p+t*2)+shine)*Math.min(1,f*3))*(.79+.2*sin(d.p+t*2))
+ c.globalAlpha=(1-explosion)**2*clamp((.85+.13*sin(d.p+t*2)+shine)*Math.min(1,f*3))*(.79+.2*sin(d.p+t*2))
  c.fillStyle=d.color
  const r=unit*Math.sqrt(step)*(d.s+shine*.6)*scale
  c.fillRect(px,py,r,r+m*2)
@@ -128,17 +133,66 @@ function loop(now){
  last=now;requestAnimationFrame(loop)
 }
 function setPaused(value){
- paused=value;document.body.classList.toggle("still",value);document.body.classList.toggle("ready",value||time>=3.45);statusText.textContent=value?'PAUSED':'LIVE'
+ manual=false;clearTimeout(timer);paused=value;document.body.classList.toggle("still",value);document.body.classList.toggle("ready",value||time>=3.45);statusText.textContent=value?'PAUSED':'LIVE'
  pause.setAttribute('aria-label',value?'Play':'Pause')
  symbol.setAttribute('d',value?'M8 5L18 12L8 19Z':'M9 6v12m6-12v12')
 }
 
 let burst=-10,tap=-1000,origin=null
 scene.onclick=()=>scene.setAttribute('aria-pressed',!document.body.classList.toggle('plain'))
+
+let manual=false,timer,start
+const words=['Where imagination','becomes reality.']
+function typeset(ctx,s){
+ ctx.textAlign='center'
+ ctx.font=(s*.091)+'px Georgia,serif'
+ ctx.fillStyle='#fff4df';ctx.fillText(words[0],0,-s*.027,s*.94)
+ ctx.font='italic '+(s*.112)+'px Georgia,serif'
+ ctx.fillStyle='#ff9959';ctx.fillText(words[1],0,s*.105,s*.9)
+}
+const letters=[]
+const sheet=document.createElement('canvas')
+sheet.width=1000;sheet.height=400
+const ink=sheet.getContext('2d');ink.translate(500,200);typeset(ink,1000)
+const pixels=ink.getImageData(0,0,1000,400).data
+for(let y=0;y<400;y+=2)for(let x=0;x<1000;x+=2){
+ if(pixels[(y*1000+x)*4+3]>100)letters.push([x/1000-.5,y/1000-.2,random()*tau,random()])
+}
+function lettering(X,Y,S,a){
+ const f=clamp((a-.38)/.94)*clamp((5.92-a)/1.28)
+ if(!f)return
+ c.save()
+ c.translate(X,Y)
+ const spread=(1-f)**2
+ const unit=S/1000
+ for(const [x,y,p,q] of letters){
+ const delta=spread*(.045+q*.32)
+ const angle=p+spread*.85
+ const shimmer=sin(a*2.6+p*7)
+ const r=unit*(1.48+q*.64+.15*shimmer)
+ const jitter=unit*(.28+spread*2)
+ const px=S*(x+delta*cos(angle))+jitter*cos(p+a)
+ const py=S*(y+delta*sin(angle))+jitter*sin(p+a)
+ c.fillStyle=y<0?(q>.8?'#fffef3':'#ffedcf'):(q>.82?'#ffd692':'#ff853d')
+ c.globalAlpha=f*(.78+.12*shimmer+.09*q)
+ c.fillRect(px-r/2,py-r/2,r,r)
+ }
+ c.restore()
+}
+function discover(){
+ if(time<3.4||time-burst<6.5||manual)return
+ announce.textContent=words.join(' ')
+ if(paused){
+ manual=true;draw();timer=setTimeout(()=>{manual=false;announce.textContent='';draw()},4000)
+ }else{burst=time;setTimeout(()=>announce.textContent='',6500)}
+}
+const over=e=>Math.abs(e.clientX-(h<=510&&w>h?w*.35:w/2))<size*.48&&Math.abs(e.clientY-h*.39)<size*.26
+canvas.addEventListener('pointermove',e=>canvas.style.cursor=over(e)?'pointer':'default')
+canvas.addEventListener('pointerdown',e=>start=[e.clientX,e.clientY])
 canvas.addEventListener('pointerup',e=>{
- if(paused||time<3.4||Math.abs(e.clientY-h*.39)>size*.3)return
- if(e.timeStamp-tap<380){burst=time;tap=-1000}else tap=e.timeStamp
+ if(start&&e.button===0&&over(e)&&Math.hypot(e.clientX-start[0],e.clientY-start[1])<14)discover()
 })
+canvas.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();discover()}}
 function movePhone(e){
  if(e.beta==null||e.gamma==null)return
  origin??=[e.gamma,e.beta]
